@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Проверка ссылок</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Проверка доступности сайтов</h1>
+        
+        <div class="input-section">
+            <label for="links-input">Введите ссылки (каждая с новой строки или через запятую):</label>
+            <textarea 
+                id="links-input" 
+                rows="6" 
+                placeholder="google.com&#10;yandex.ru&#10;github.com"
+            ></textarea>
+            <button onclick="checkLinks()">Проверить сайты</button>
+        </div>
+
+        <div id="result"></div>
+
+        <div class="input-section">
+            <h2>Генерация PDF отчета</h2>
+            <label for="report-input">Введите номера проверок (через запятую):</label>
+            <input type="text" id="report-input" placeholder="1,2,3">
+            <button onclick="generateReport()">Скачать отчет PDF</button>
+        </div>
+
+        <div id="report-result"></div>
+    </div>
+
+    <script>
+        function parseLinks(input) {
+            return input
+                .split(/[\n,]+/)
+                .map(link => link.trim())
+                .filter(link => link.length > 0);
+        }
+
+        async function checkLinks() {
+            const input = document.getElementById('links-input').value;
+            const links = parseLinks(input);
+            
+            if (links.length === 0) {
+                alert('Пожалуйста, введите хотя бы одну ссылку');
+                return;
+            }
+
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<div class="loading">Проверяем...</div>';
+            
+            try {
+                const response = await fetch('/check', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        links: links
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`Ошибка сервера: ${response.status}`);
+                }
+                
+                const result = await response.json();
+                resultDiv.innerHTML = `
+                    <h3>Результат проверки (номер: ${result.links_num}):</h3>
+                    <div class="results">
+                        ${Object.entries(result.links).map(([link, status]) => `
+                            <div class="link-result ${status === 'available' ? 'available' : 'not-available'}">
+                                <span class="link">${link}</span>
+                                <span class="status">${status === 'available' ? 'Доступен' : 'Не доступен'}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">Ошибка: ${error.message}</div>`;
+            }
+        }
+
+        async function generateReport() {
+            const input = document.getElementById('report-input').value;
+            const linksList = input.split(',').map(num => parseInt(num.trim())).filter(num => !isNaN(num));
+            
+            if (linksList.length === 0) {
+                alert('Пожалуйста, введите номера проверок');
+                return;
+            }
+
+            const resultDiv = document.getElementById('report-result');
+            resultDiv.innerHTML = '<div class="loading">Генерируем PDF...</div>';
+            
+            try {
+                const response = await fetch('/report', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        links_list: linksList
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`Ошибка сервера: ${response.status}`);
+                }
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = 'link_report.pdf';
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                
+                resultDiv.innerHTML = '<div class="success">PDF отчет успешно скачан!</div>';
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">Ошибка: ${error.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
